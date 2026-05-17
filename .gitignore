@@ -1,0 +1,30 @@
+# Python environments and caches
+.venv/
+.venv-mlx/
+__pycache__/
+*.py[cod]
+
+# Model weights and downloaded model directories
+Qwen3-TTS-*/
+*.safetensors
+*.safetensors.*
+*.npz
+*.bin
+*.pt
+*.pth
+*.gguf
+*.onnx
+
+# Generated and user-provided media
+outputs/
+uploads/
+voice_profiles/
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.ogg
+
+# Local runtime clutter
+.DS_Store
+.cache/

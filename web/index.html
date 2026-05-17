@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Qwen3-TTS CustomVoice MLX</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #0d1016;
+        --panel: #171b22;
+        --panel-2: #1f2530;
+        --text: #ebf1fb;
+        --muted: #a6b2c4;
+        --line: #2c3544;
+        --accent: #69b8ff;
+        --accent-2: #7ad7a7;
+        --danger: #ff8f7e;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+      }
+      .shell {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 24px;
+      }
+      .header {
+        margin-bottom: 20px;
+      }
+      .header h1 {
+        margin: 0 0 8px;
+        font-size: 28px;
+      }
+      .header p {
+        margin: 0;
+        color: var(--muted);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1.1fr 0.9fr;
+        gap: 16px;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 16px;
+      }
+      .panel h2 {
+        margin: 0 0 12px;
+        font-size: 18px;
+      }
+      .stack { display: grid; gap: 12px; }
+      .row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      label {
+        display: grid;
+        gap: 6px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      textarea, select, button {
+        width: 100%;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: var(--panel-2);
+        color: var(--text);
+        padding: 11px 12px;
+        font: inherit;
+      }
+      textarea {
+        min-height: 180px;
+        resize: vertical;
+      }
+      button {
+        cursor: pointer;
+        background: var(--accent);
+        color: #04101d;
+        font-weight: 600;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: wait;
+      }
+      .status {
+        min-height: 22px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .status.error { color: var(--danger); }
+      .status.ok { color: var(--accent-2); }
+      .voice-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      .voice-card {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 12px;
+        background: var(--panel-2);
+      }
+      .voice-card strong {
+        display: block;
+        margin-bottom: 4px;
+      }
+      .voice-card p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .hint {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      audio {
+        width: 100%;
+      }
+      .empty {
+        color: var(--muted);
+        font-size: 14px;
+        padding: 12px;
+        border: 1px dashed var(--line);
+        border-radius: 8px;
+      }
+      @media (max-width: 900px) {
+        .grid, .row, .voice-grid { grid-template-columns: 1fr; }
+        .shell { padding: 16px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <div class="header">
+        <h1>Qwen3-TTS CustomVoice MLX</h1>
+        <p>直接选择内置音色，按需要补一句风格指令，然后生成试听。</p>
+      </div>
+
+      <div class="grid">
+        <section class="panel">
+          <h2>生成语音</h2>
+          <div class="stack">
+            <label>
+              要朗读的文字
+              <textarea id="text" placeholder="在这里输入要合成的文本"></textarea>
+            </label>
+
+            <div class="row">
+              <label>
+                内置音色
+                <select id="builtinVoiceSelect"></select>
+              </label>
+              <label>
+                风格预设
+                <select id="stylePresetSelect"></select>
+              </label>
+            </div>
+
+            <div class="row">
+              <label>
+                Seed
+                <textarea id="seed" style="min-height: 48px; resize: none;" placeholder="留空自动生成"></textarea>
+              </label>
+              <label>
+                说明
+                <div class="empty" style="height: 48px; display: flex; align-items: center;">留空会随机生成 seed，并在完成后显示。</div>
+              </label>
+            </div>
+
+            <label>
+              自定义风格指令
+              <textarea id="instruct" placeholder="可选。比如：用很开心、很轻快的语气说。留空时就按默认风格生成。"></textarea>
+            </label>
+
+            <div class="hint">风格预设和自定义风格可以二选一；如果自定义风格有内容，会优先使用自定义内容。</div>
+
+            <button id="generateBtn">生成并试听</button>
+            <div id="generateStatus" class="status"></div>
+
+            <div class="panel">
+              <h2>试听输出</h2>
+              <div id="outputEmpty" class="empty">生成完成后，音频会出现在这里。</div>
+              <audio id="outputAudio" controls hidden></audio>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>内置音色</h2>
+          <div id="voiceList" class="voice-grid">
+            <div class="empty">正在加载音色列表...</div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <script>
+      const builtinVoiceSelect = document.getElementById("builtinVoiceSelect");
+      const stylePresetSelect = document.getElementById("stylePresetSelect");
+      const voiceList = document.getElementById("voiceList");
+      const outputAudio = document.getElementById("outputAudio");
+      const outputEmpty = document.getElementById("outputEmpty");
+      const generateBtn = document.getElementById("generateBtn");
+      const generateStatus = document.getElementById("generateStatus");
+
+      let builtinVoices = [];
+      let stylePresets = [];
+
+      function setStatus(el, message, mode = "") {
+        el.textContent = message || "";
+        el.className = `status ${mode}`.trim();
+      }
+
+      function renderVoiceList() {
+        if (!builtinVoices.length) {
+          voiceList.innerHTML = `<div class="empty">没有加载到音色列表。</div>`;
+          return;
+        }
+        voiceList.innerHTML = builtinVoices.map((voice) => `
+          <div class="voice-card">
+            <strong>${voice.name}</strong>
+            <p>${voice.language}</p>
+          </div>
+        `).join("");
+      }
+
+      async function loadOptions() {
+        const response = await fetch("/api/voices");
+        const data = await response.json();
+        builtinVoices = data.builtin_voices || [];
+        stylePresets = data.style_presets || [];
+
+        builtinVoiceSelect.innerHTML = builtinVoices
+          .map((voice) => `<option value="${voice.id}">${voice.name} · ${voice.language}</option>`)
+          .join("");
+
+        stylePresetSelect.innerHTML = `<option value="">默认</option>` +
+          stylePresets.map((preset) => `<option value="${preset.id}">${preset.label}</option>`).join("");
+
+        renderVoiceList();
+      }
+
+      async function generateAudio() {
+        const text = document.getElementById("text").value.trim();
+        const builtinVoice = builtinVoiceSelect.value;
+        const stylePreset = stylePresetSelect.value;
+        const instruct = document.getElementById("instruct").value.trim();
+        const seedText = document.getElementById("seed").value.trim();
+
+        if (!text) {
+          setStatus(generateStatus, "先输入要朗读的文字。", "error");
+          return;
+        }
+        if (!builtinVoice) {
+          setStatus(generateStatus, "先选择一个内置音色。", "error");
+          return;
+        }
+
+        generateBtn.disabled = true;
+        setStatus(generateStatus, "正在生成语音，请稍等...");
+        try {
+          const formData = new FormData();
+          formData.append("text", text);
+          formData.append("builtin_voice", builtinVoice);
+          if (stylePreset) formData.append("style_preset", stylePreset);
+          if (instruct) formData.append("instruct", instruct);
+          if (seedText !== "") formData.append("seed", seedText);
+
+          const response = await fetch("/api/generate", { method: "POST", body: formData });
+          const data = await response.json();
+          if (!response.ok) {
+            throw new Error(data.detail || "生成失败");
+          }
+          outputAudio.src = data.audio_url + `?t=${Date.now()}`;
+          outputAudio.hidden = false;
+          outputEmpty.hidden = true;
+          outputAudio.load();
+          outputAudio.play().catch(() => {});
+          setStatus(generateStatus, `生成完成，可以直接试听。seed=${data.seed}`, "ok");
+        } catch (error) {
+          setStatus(generateStatus, error.message, "error");
+        } finally {
+          generateBtn.disabled = false;
+        }
+      }
+
+      generateBtn.addEventListener("click", generateAudio);
+      loadOptions();
+    </script>
+  </body>
+</html>
